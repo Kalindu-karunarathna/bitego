@@ -333,3 +333,26 @@ test("network failure shows error banner and retrying same action reuses the exa
   h.unmount();
 });
 
+test("getPaymentBadgeInfo formats demo paid, refunded, free, and legacy cash-on-pickup states", () => {
+  assert.equal(
+    helpers.getPaymentBadgeInfo({ status: "SUCCEEDED", amount: "251.00", currency: "LKR" }, 251).label,
+    "Paid (Demo) • LKR 251.00",
+  );
+  assert.equal(
+    helpers.getPaymentBadgeInfo({ status: "REFUNDED", amount: "251.00", currency: "LKR" }, 251).label,
+    "Refunded (Demo) • LKR 251.00",
+  );
+  assert.equal(
+    helpers.getPaymentBadgeInfo({ status: "NOT_REQUIRED", amount: "0.00", currency: "LKR" }, 0).label,
+    "Free order",
+  );
+  assert.equal(
+    helpers.getPaymentBadgeInfo(null, 250).label,
+    "Cash on pickup",
+  );
+  assert.equal(
+    helpers.getPaymentBadgeInfo(null, 0).label,
+    "Free order",
+  );
+});
+

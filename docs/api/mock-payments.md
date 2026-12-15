@@ -10,13 +10,16 @@ checks, transactional stock/reservation/payment writes, idempotency replay handl
 and post-commit notifications. Section 3 adds the reusable mobile checkout modal
 (`apps/mobile/src/features/payments/MockCheckoutModal.tsx`) and connects both
 customer (`discover/[listingId].tsx`) and B2B (`(business)/buy/index.tsx`) buyer
-entry points. Existing cash-on-pickup reservations remain valid without a payment
-record. The migration has not been applied to a shared database.
+entry points. Section 4 integrates demo payment status into reservation history
+(`ReservationsScreen.tsx` + `GET /api/v1/reservations`) and automatically transitions
+linked `SUCCEEDED` demo payments to `REFUNDED` across buyer, seller, and admin
+reservation cancellations with refund-aware notifications. Existing cash-on-pickup
+reservations remain valid without a payment record. The migration has not been
+applied to a shared database.
 
-Remaining development sections:
+Remaining development section:
 
-4. Integrate reservation history, notifications, and cancellation/refund behavior.
-5. Verify complete customer/business flows, concurrency, and failure recovery.
+5. Verify complete customer/business flows, concurrency, and failure recovery against a migrated Postgres test database.
 
 ## Storage and invariants
 
@@ -133,7 +136,7 @@ Run from the repository root:
 
 ```powershell
 npm test -w @bitego/shared
-node --test apps/web/src/server/modules/payments/mock-checkout.service.test.mjs
+node --test apps/web/src/server/modules/payments/mock-checkout.service.test.mjs apps/web/src/server/modules/payments/mock-refund.service.test.mjs
 node --test apps/mobile/src/features/payments/mockCheckout.test.mjs
 node node_modules/prisma/build/index.js validate --schema apps/web/prisma/schema.prisma
 npm run db:generate -w @bitego/web
