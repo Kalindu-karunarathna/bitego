@@ -36,6 +36,17 @@ export type VerifyPickupInput = z.infer<
   typeof verifyPickupSchema
 >;
 
+// Create a review after successful food pickup.
+export const createReviewSchema = z.object({
+  reservationId: z.uuid(),
+  rating: z.number().int().min(1).max(5),
+  comment: z.string().trim().max(1000).optional(),
+});
+
+export type CreateReviewInput = z.infer<
+  typeof createReviewSchema
+>;
+
 // Section 1 contract for POST /api/v1/reservations/checkout (implemented in Section 2).
 export const MOCK_PAYMENT_SIMULATIONS = ["SUCCESS", "FAILURE", "CANCEL"] as const;
 export const MOCK_PAYMENT_STATUSES = [

@@ -1,21 +1,26 @@
 import { useRouter } from "expo-router";
-import { Body, Button, Card, Screen, Title } from "@/components/ui";
+import { AuthScreen, BrandButton, RoleCard } from "@/features/auth/brand";
 
 export default function ChooseAccountType() {
   const router = useRouter();
   return (
-    <Screen centered>
-      <Title>Create an account</Title>
-      <Body muted>How will you use BiteGo?</Body>
-      <Card onPress={() => router.push("/register-customer")}>
-        <Body>I want to buy surplus food</Body>
-        <Body muted>Customer account</Body>
-      </Card>
-      <Card onPress={() => router.push("/register-business")}>
-        <Body>I want to sell surplus food</Body>
-        <Body muted>Business account (restaurant, bakery, shop…). Needs admin approval.</Body>
-      </Card>
-      <Button title="Back to log in" variant="link" onPress={() => router.back()} />
-    </Screen>
+    <AuthScreen compact title="Create your account" subtitle="Choose how you will use BiteGo." onBack={() => router.back()}>
+      <RoleCard
+        tone="customer"
+        icon="bag"
+        title="I want to buy food"
+        text="Grab good surplus food from places near you at a lower price."
+        onPress={() => router.push("/register-customer")}
+      />
+      <RoleCard
+        tone="business"
+        icon="store"
+        title="I want to sell food"
+        text="Restaurants, bakeries, cafes and shops: turn leftovers into sales."
+        badge="Needs admin approval"
+        onPress={() => router.push("/register-business")}
+      />
+      <BrandButton title="Already have an account? Log in" variant="link" onPress={() => router.back()} />
+    </AuthScreen>
   );
 }

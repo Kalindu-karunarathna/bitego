@@ -2,8 +2,8 @@ import { registerSchema } from "@bitego/shared";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { ApiRequestError } from "@/api/client";
-import { Banner, Button, Screen, TextField, Title } from "@/components/ui";
 import { useAuth } from "@/features/auth/AuthProvider";
+import { AuthScreen, BrandBanner, BrandButton, BrandField, FormCard } from "@/features/auth/brand";
 import { toFieldErrors } from "@/features/auth/formErrors";
 
 export default function RegisterCustomer() {
@@ -38,15 +38,16 @@ export default function RegisterCustomer() {
   }
 
   return (
-    <Screen>
-      <Title>Customer account</Title>
-      <TextField label="Full name" value={form.fullName} onChangeText={set("fullName")} error={errors.fullName} autoCapitalize="words" />
-      <TextField label="Email" value={form.email} onChangeText={set("email")} error={errors.email} keyboardType="email-address" autoCapitalize="none" />
-      <TextField label="Phone" optional value={form.phone} onChangeText={set("phone")} error={errors.phone} keyboardType="phone-pad" placeholder="0771234567" />
-      <TextField label="Password" value={form.password} onChangeText={set("password")} error={errors.password} secure autoCapitalize="none" />
-      {formError ? <Banner tone="error">{formError}</Banner> : null}
-      <Button title="Create account" onPress={submit} loading={busy} />
-      <Button title="Back" variant="link" onPress={() => router.back()} />
-    </Screen>
+    <AuthScreen compact variant="customer" title="Join as a customer" subtitle="Rescue tasty surplus food near you at a lower price." onBack={() => router.back()}>
+      <FormCard>
+        <BrandField label="Full name" icon="user" value={form.fullName} onChangeText={set("fullName")} error={errors.fullName} autoCapitalize="words" autoComplete="name" placeholder="Your name" />
+        <BrandField label="Email" icon="mail" value={form.email} onChangeText={set("email")} error={errors.email} keyboardType="email-address" autoCapitalize="none" autoComplete="email" placeholder="you@example.com" />
+        <BrandField label="Phone" icon="phone" optional value={form.phone} onChangeText={set("phone")} error={errors.phone} keyboardType="phone-pad" autoComplete="tel" placeholder="0771234567" />
+        <BrandField label="Password" icon="lock" value={form.password} onChangeText={set("password")} error={errors.password} secure autoCapitalize="none" autoComplete="new-password" placeholder="Choose a password" />
+        {formError ? <BrandBanner tone="error">{formError}</BrandBanner> : null}
+        <BrandButton title="Create account" icon="arrow" onPress={submit} loading={busy} />
+      </FormCard>
+      <BrandButton title="Back" variant="link" onPress={() => router.back()} />
+    </AuthScreen>
   );
 }

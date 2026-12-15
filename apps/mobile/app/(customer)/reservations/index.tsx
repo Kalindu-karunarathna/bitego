@@ -1,6 +1,3 @@
-import { Placeholder } from "@/components/Placeholder";
+import ReservationsScreen from "@/features/buyer/ReservationsScreen";
 
-// Owner: Nistha. Replace the Placeholder with the real screen.
-export default function Screen() {
-  return <Placeholder title="My reservations" owner="Nistha" description="Your reservations and pickup codes." />;
-}
+export default ReservationsScreen;
