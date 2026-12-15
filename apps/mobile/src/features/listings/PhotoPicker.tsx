@@ -8,7 +8,8 @@ import { errorMessage, FieldError } from "./kit";
 
 export type PhotoItem = { id: string; uri: string };
 
-// "Add food photo" box from the design: take a photo or upload one, then thumbnails with a remove button.
+// "Add food photo" box: photos are taken live with the camera (no gallery), so buyers see the real food.
+// Then thumbnails with a remove button.
 // `onAdd` uploads the photo; this component shows progress and any error.
 export function PhotoPicker({
   photos,
@@ -22,18 +23,16 @@ export function PhotoPicker({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
 
-  async function pick(source: "camera" | "library") {
+  async function takePhoto() {
     setError(undefined);
     try {
-      if (source === "camera") {
-        const permission = await ImagePicker.requestCameraPermissionsAsync();
-        if (!permission.granted) {
-          setError("Camera permission was denied. Allow it in your phone settings, or upload a photo instead.");
-          return;
-        }
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) {
+        setError("Camera permission was denied. Allow the camera for this app in your phone settings to add a photo.");
+        return;
       }
       const options: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 0.7, allowsEditing: true, aspect: [4, 3] };
-      const result = source === "camera" ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
+      const result = await ImagePicker.launchCameraAsync(options);
       if (result.canceled || !result.assets[0]) return;
       setBusy(true);
       await onAdd(result.assets[0]);
@@ -78,17 +77,13 @@ export function PhotoPicker({
             <>
               <Icon name="camera" size={26} color={color.primary} />
               <Text style={styles.uploadTitle}>Add food photo</Text>
-              <Text style={styles.uploadSub}>Use a clear, well-lit photo · JPG or PNG</Text>
+              <Text style={styles.uploadSub}>Take a clear, well-lit photo of the food you are selling</Text>
             </>
           ) : null}
           <View style={styles.uploadActions}>
-            <Pressable accessibilityRole="button" disabled={busy} onPress={() => void pick("camera")} style={({ pressed }) => [styles.uploadBtn, pressed && styles.pressed, busy && styles.off]}>
+            <Pressable accessibilityRole="button" disabled={busy} onPress={() => void takePhoto()} style={({ pressed }) => [styles.uploadBtn, pressed && styles.pressed, busy && styles.off]}>
               <Icon name="camera" size={15} color={color.primary} />
               <Text style={styles.uploadBtnText}>Take photo</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" disabled={busy} onPress={() => void pick("library")} style={({ pressed }) => [styles.uploadBtn, pressed && styles.pressed, busy && styles.off]}>
-              <Icon name="upload" size={15} color={color.primary} />
-              <Text style={styles.uploadBtnText}>Upload image</Text>
             </Pressable>
           </View>
         </View>

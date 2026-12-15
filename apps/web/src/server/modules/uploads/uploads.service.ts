@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { DeleteObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, DeleteObjectsCommand, S3Client } from "@aws-sdk/client-s3";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 import { MAX_LISTING_IMAGE_BYTES, type ListingImageType, type ListingImageUploadDto } from "@bitego/shared";
 import { z } from "zod";
@@ -75,4 +75,34 @@ export async function deleteListingImageFile(imageUrl: string): Promise<void> {
   } catch (err) {
     console.error("Could not delete listing photo from S3:", err);
   }
+}
+
+// Used by the expired-photo cleanup job (Kalindu). Deletes many photos in one request and reports each result.
+//   deleted: removed from S3 (or already gone)   skipped: not in our bucket, nothing to delete   failed: try again later
+// Throws if S3 is not configured, so the caller keeps the database rows.
+export async function deleteListingImageFiles(
+  imageUrls: string[],
+): Promise<{ deleted: string[]; skipped: string[]; failed: string[] }> {
+  const { client, bucket, baseUrl } = s3();
+  const result = { deleted: [] as string[], skipped: [] as string[], failed: [] as string[] };
+  const ours = imageUrls.filter((u) => u.startsWith(baseUrl));
+  result.skipped = imageUrls.filter((u) => !u.startsWith(baseUrl));
+
+  for (let i = 0; i < ours.length; i += 1000) {
+    const batch = ours.slice(i, i + 1000);
+    try {
+      const res = await client.send(
+        new DeleteObjectsCommand({
+          Bucket: bucket,
+          Delete: { Objects: batch.map((u) => ({ Key: u.slice(baseUrl.length) })), Quiet: false },
+        }),
+      );
+      const failedKeys = new Set((res.Errors ?? []).map((e) => e.Key));
+      for (const u of batch) (failedKeys.has(u.slice(baseUrl.length)) ? result.failed : result.deleted).push(u);
+    } catch (err) {
+      console.error("Could not delete a batch of listing photos from S3:", err);
+      result.failed.push(...batch);
+    }
+  }
+  return result;
 }
