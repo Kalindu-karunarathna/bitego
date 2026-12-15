@@ -2,24 +2,30 @@
 
 ## Delivery status
 
-Section 1 prepares the Prisma model, additive migration, shared validation/types,
-and contract tests. Section 2 implements `POST /api/v1/reservations/checkout`
-(`apps/web/src/server/modules/payments/mock-checkout.service.ts` and
-`apps/web/src/app/api/v1/reservations/checkout/route.ts`) with ownership/eligibility
-checks, transactional stock/reservation/payment writes, idempotency replay handling,
-and post-commit notifications. Section 3 adds the reusable mobile checkout modal
-(`apps/mobile/src/features/payments/MockCheckoutModal.tsx`) and connects both
-customer (`discover/[listingId].tsx`) and B2B (`(business)/buy/index.tsx`) buyer
-entry points. Section 4 integrates demo payment status into reservation history
-(`ReservationsScreen.tsx` + `GET /api/v1/reservations`) and automatically transitions
-linked `SUCCEEDED` demo payments to `REFUNDED` across buyer, seller, and admin
-reservation cancellations with refund-aware notifications. Existing cash-on-pickup
-reservations remain valid without a payment record. The migration has not been
-applied to a shared database.
+All 5 development sections are implemented in code and covered by automated unit
+and flow regression tests:
 
-Remaining development section:
+1. **Data & contracts (Section 1):** Prisma `MockPayment` model, additive SQL
+   migration with `CHECK` constraints & RLS, `@bitego/shared` Zod schemas/types,
+   and shared contract tests (`reservations.test.mjs`).
+2. **Server checkout API (Section 2):** `POST /api/v1/reservations/checkout`
+   (`mock-checkout.service.ts`, `reservations/checkout/route.ts`) with ownership/B2B
+   eligibility checks, transactional stock/reservation/payment writes, idempotency
+   replay/conflict handling, and post-commit notifications.
+3. **Mobile checkout UI (Section 3):** Reusable `MockCheckoutModal.tsx` and
+   `mockCheckout.ts` wired into customer (`discover/[listingId].tsx`) and B2B
+   (`(business)/buy/index.tsx`) purchasing flows.
+4. **History & cancellation refunds (Section 4):** Reservation history exposes
+   payment badges (`Paid (Demo)`, `Refunded (Demo)`, `Free order`, `Cash on pickup`),
+   and buyer/seller/admin reservation cancellations atomically transition linked
+   `SUCCEEDED` demo payments to `REFUNDED` with refund-aware notifications.
+5. **Verification (Section 5):** Automated end-to-end flow, concurrency, rollback,
+   and failure-recovery tests (`mock-checkout.flow.test.mjs`), schema validation,
+   and workspace typechecks.
 
-5. Verify complete customer/business flows, concurrency, and failure recovery against a migrated Postgres test database.
+Existing cash-on-pickup reservations remain valid without a payment record. The
+migration has not been applied to the shared Supabase database yet; apply it with
+the schema owner before running live end-to-end QA.
 
 ## Storage and invariants
 
@@ -136,13 +142,21 @@ Run from the repository root:
 
 ```powershell
 npm test -w @bitego/shared
-node --test apps/web/src/server/modules/payments/mock-checkout.service.test.mjs apps/web/src/server/modules/payments/mock-refund.service.test.mjs
+node --test apps/web/src/server/modules/payments/mock-checkout.service.test.mjs apps/web/src/server/modules/payments/mock-refund.service.test.mjs apps/web/src/server/modules/payments/mock-checkout.flow.test.mjs
 node --test apps/mobile/src/features/payments/mockCheckout.test.mjs
 node node_modules/prisma/build/index.js validate --schema apps/web/prisma/schema.prisma
 npm run db:generate -w @bitego/web
 npm exec -w @bitego/web -- tsc --noEmit --incremental false
 npm exec -w @bitego/mobile -- tsc --noEmit --incremental false
 ```
+
+### Live PostgreSQL & App Manual QA Checklist (after applying migration)
+1. Apply `20261113120000_add_mock_payments` on a test database and confirm SQL `CHECK` constraints reject mismatched totals, free-order refunds, or non-LKR/non-mock rows, and that anon/authenticated Supabase client roles have no direct table access (RLS).
+2. **Customer paid checkout:** Reserve via `MockCheckoutModal` → **Simulate Success** → verify stock drops, pickup code displays, reservation card shows `Paid (Demo)`, and both buyer & seller receive notifications.
+3. **Customer free checkout:** Reserve a `0.00` listing → verify only **Confirm Free Order** appears → status `NOT_REQUIRED` → reservation card shows `Free order`.
+4. **Simulated failure/cancel recovery:** Trigger **Simulate Failure** then **Simulate Cancel** → verify stock stays unchanged, no reservation/notification is created, and retrying with **Simulate Success** works.
+5. **Cancellation & refund:** Cancel a `Paid (Demo)` reservation (as buyer, seller, or admin) → verify stock restores, reservation card updates to `Refunded (Demo)`, and buyer receives the demo refund notification.
+6. **B2B checkout:** Sign in as an approved `BUSINESS` buyer, purchase a `SUITABLE` listing via `(business)/buy`, and confirm checkout + refund flow.
 
 Migration: `apps/web/prisma/migrations/20261113120000_add_mock_payments/migration.sql`.
 It adds the new table/enums/indexes/constraints and RLS without rewriting existing
