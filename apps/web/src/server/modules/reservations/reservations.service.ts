@@ -4,6 +4,10 @@ import type { User } from "@/generated/prisma/client";
 import { ApiError } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
 import { notify } from "@/server/modules/notifications/notify";
+import {
+  refundMockPaymentsForReservations,
+  serializeReservationMockPayment,
+} from "@/server/modules/payments/mock-refund.service";
 
 type CreateReservationData = {
   listingId: string;
@@ -349,9 +353,19 @@ export async function createReservation(
 }
 
 export async function listBuyerReservations(buyerId: string) {
-  return prisma.reservation.findMany({
+  const rows = await prisma.reservation.findMany({
     where: { buyerId },
     include: {
+      mockPayment: {
+        select: {
+          id: true,
+          status: true,
+          amount: true,
+          currency: true,
+          isMock: true,
+          simulation: true,
+        },
+      },
       listing: {
         include: {
           business: {
@@ -384,6 +398,11 @@ export async function listBuyerReservations(buyerId: string) {
     orderBy: { createdAt: "desc" },
     take: 100,
   });
+
+  return rows.map((row) => ({
+    ...row,
+    mockPayment: serializeReservationMockPayment(row.mockPayment),
+  }));
 }
 
 export async function cancelReservation(
@@ -477,37 +496,57 @@ export async function cancelReservation(
       },
     });
 
+    // Refund any linked SUCCEEDED demo payment atomically with cancellation.
+    const refundedIds = await refundMockPaymentsForReservations(tx, [reservationId]);
+
     const updatedReservation = await tx.reservation.findUniqueOrThrow({
       where: { id: reservationId },
+      include: {
+        mockPayment: {
+          select: {
+            id: true,
+            status: true,
+            amount: true,
+            currency: true,
+            isMock: true,
+            simulation: true,
+          },
+        },
+      },
     });
 
     return {
-      reservation: updatedReservation,
+      reservation: {
+        ...updatedReservation,
+        mockPayment: serializeReservationMockPayment(updatedReservation.mockPayment),
+      },
       businessOwnerId: reservation.listing.business.ownerId,
+      refunded: refundedIds.has(reservationId),
     };
   });
 
-  // Notify the business only after cancellation commits successfully.
-// Notify both buyer and business owner after cancellation commits.
-await Promise.all([
-  notifySafely({
-    userId: buyerId,
-    type: "RESERVATION_CANCELLED",
-    title: "Reservation cancelled",
-    message: "Your food reservation has been cancelled successfully.",
-    listingId: result.reservation.listingId,
-    reservationId: result.reservation.id,
-  }),
+  // Notify both buyer and business owner after cancellation commits.
+  await Promise.all([
+    notifySafely({
+      userId: buyerId,
+      type: "RESERVATION_CANCELLED",
+      title: "Reservation cancelled",
+      message: result.refunded
+        ? "Your food reservation has been cancelled and your demo payment has been refunded."
+        : "Your food reservation has been cancelled successfully.",
+      listingId: result.reservation.listingId,
+      reservationId: result.reservation.id,
+    }),
 
-  notifySafely({
-    userId: result.businessOwnerId,
-    type: "RESERVATION_CANCELLED",
-    title: "Reservation cancelled",
-    message: "A buyer has cancelled a reservation for your listing.",
-    listingId: result.reservation.listingId,
-    reservationId: result.reservation.id,
-  }),
-]);
+    notifySafely({
+      userId: result.businessOwnerId,
+      type: "RESERVATION_CANCELLED",
+      title: "Reservation cancelled",
+      message: "A buyer has cancelled a reservation for your listing.",
+      listingId: result.reservation.listingId,
+      reservationId: result.reservation.id,
+    }),
+  ]);
 
   return result.reservation;
 }

@@ -61,3 +61,46 @@ export function formatCheckoutAmount(value: number): string {
   })}`;
 }
 
+export type PaymentBadgeInfo = {
+  label: string;
+  backgroundColor: string;
+  textColor: string;
+};
+
+/**
+ * Formats a reservation's payment state for history cards and pickup details.
+ * Legacy reservations without a MockPayment row remain "Cash on pickup" (or "Free order").
+ */
+export function getPaymentBadgeInfo(
+  mockPayment: { status: MockPaymentStatus; amount: string; currency: string } | null | undefined,
+  totalPrice: string | number,
+): PaymentBadgeInfo {
+  if (!mockPayment) {
+    if (Number(totalPrice) === 0) {
+      return { label: "Free order", backgroundColor: "#EAF4E9", textColor: "#267A43" };
+    }
+    return { label: "Cash on pickup", backgroundColor: "#F3EFEA", textColor: "#6B625C" };
+  }
+
+  switch (mockPayment.status) {
+    case "SUCCEEDED":
+      return {
+        label: `Paid (Demo) • ${mockPayment.currency} ${mockPayment.amount}`,
+        backgroundColor: "#E8F5E9",
+        textColor: "#267A43",
+      };
+    case "REFUNDED":
+      return {
+        label: `Refunded (Demo) • ${mockPayment.currency} ${mockPayment.amount}`,
+        backgroundColor: "#E8F0FE",
+        textColor: "#1D4ED8",
+      };
+    case "NOT_REQUIRED":
+      return { label: "Free order", backgroundColor: "#EAF4E9", textColor: "#267A43" };
+    case "FAILED":
+      return { label: "Payment failed (Demo)", backgroundColor: "#FBE9E7", textColor: "#C43D32" };
+    case "CANCELLED":
+      return { label: "Payment cancelled (Demo)", backgroundColor: "#FFF8E1", textColor: "#7A5200" };
+  }
+}
+

@@ -12,6 +12,7 @@ import { ApiError } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
 import { onListingCreated } from "@/server/modules/matching/matching";
 import { notify } from "@/server/modules/notifications/notify";
+import { refundMockPaymentsForReservations } from "@/server/modules/payments/mock-refund.service";
 import { deleteListingImageFile, listingImageUrl } from "@/server/modules/uploads/uploads.service";
 
 // A business's own food listings: create, edit, cancel, list and photos. Owner: Kajanika.
@@ -255,7 +256,7 @@ export async function cancelListing(
   assertEditable(current);
   const reason = input.reason || "Cancelled by the seller";
 
-  const { updated, buyers } = await prisma.$transaction(async (tx) => {
+  const { updated, buyers, refundedIds } = await prisma.$transaction(async (tx) => {
     const changed = await tx.foodListing.updateMany({
       where: { id: listingId, businessId, status: { in: ["ACTIVE", "SOLD_OUT"] } },
       data: { status: "CANCELLED" },
@@ -269,11 +270,14 @@ export async function cancelListing(
       where: { listingId, status: "CONFIRMED" },
       select: { id: true, buyerId: true, quantity: true },
     });
+    let refunded = new Set<string>();
     if (active.length > 0) {
+      const activeIds = active.map((r) => r.id);
       await tx.reservation.updateMany({
-        where: { id: { in: active.map((r) => r.id) } },
+        where: { id: { in: activeIds } },
         data: { status: "CANCELLED", cancelledAt: new Date(), cancelReason: reason },
       });
+      refunded = await refundMockPaymentsForReservations(tx, activeIds);
       await tx.foodListing.update({
         where: { id: listingId },
         data: { quantityAvailable: { increment: active.reduce((sum, r) => sum + r.quantity, 0) } },
@@ -286,24 +290,30 @@ export async function cancelListing(
         action: "LISTING_CANCELLED",
         entityType: "Listing",
         entityId: listingId,
-        metadata: { reason, reservationsCancelled: active.length },
+        metadata: { reason, reservationsCancelled: active.length, paymentsRefunded: refunded.size },
       },
     });
-    return { updated: await tx.foodListing.findUniqueOrThrow({ where: { id: listingId }, include }), buyers: active };
+    return {
+      updated: await tx.foodListing.findUniqueOrThrow({ where: { id: listingId }, include }),
+      buyers: active,
+      refundedIds: refunded,
+    };
   });
 
   // A failed notification must never undo the cancellation.
   await Promise.all(
-    buyers.map((r) =>
-      notify({
+    buyers.map((r) => {
+      const refundNote = refundedIds.has(r.id) ? " Your demo payment has been refunded." : "";
+      const reasonNote = reason === "Cancelled by the seller" ? "" : ` ${reason}`;
+      return notify({
         userId: r.buyerId,
         type: "RESERVATION_CANCELLED",
         title: "Your reservation was cancelled",
-        message: `The seller cancelled ${updated.title}. ${reason === "Cancelled by the seller" ? "" : reason}`.trim(),
+        message: `The seller cancelled ${updated.title}.${reasonNote}${refundNote}`.trim(),
         listingId,
         reservationId: r.id,
-      }).catch((err) => console.error("notify failed after listing cancel:", err)),
-    ),
+      }).catch((err) => console.error("notify failed after listing cancel:", err));
+    }),
   );
 
   return toDto(updated);

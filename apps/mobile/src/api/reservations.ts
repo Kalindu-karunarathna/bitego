@@ -1,5 +1,19 @@
-import type { MockCheckoutInput, MockCheckoutResponse } from "@bitego/shared";
+import type {
+  MockCheckoutInput,
+  MockCheckoutResponse,
+  MockPaymentSimulation,
+  MockPaymentStatus,
+} from "@bitego/shared";
 import { apiFetch } from "@/api/client";
+
+export type ReservationMockPayment = {
+  id: string;
+  status: MockPaymentStatus;
+  amount: string;
+  currency: string;
+  isMock: boolean;
+  simulation: MockPaymentSimulation;
+};
 
 export type Reservation = {
   id: string;
@@ -15,6 +29,7 @@ export type Reservation = {
   cancelReason: string | null;
   createdAt: string;
   updatedAt: string;
+  mockPayment?: ReservationMockPayment | null;
 
   listing: {
     id: string;
