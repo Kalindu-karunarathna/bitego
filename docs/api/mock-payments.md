@@ -3,13 +3,15 @@
 ## Delivery status
 
 Section 1 prepares the Prisma model, additive migration, shared validation/types,
-and contract tests. No payment endpoint, payment screen, stock mutation, or refund
-handler is implemented here. Existing cash-on-pickup reservations remain valid
-without a payment record. The migration has not been applied to a database.
+and contract tests. Section 2 implements `POST /api/v1/reservations/checkout`
+(`apps/web/src/server/modules/payments/mock-checkout.service.ts` and
+`apps/web/src/app/api/v1/reservations/checkout/route.ts`) with ownership/eligibility
+checks, transactional stock/reservation/payment writes, idempotency replay handling,
+and post-commit notifications. Existing cash-on-pickup reservations remain valid
+without a payment record. The migration has not been applied to a shared database.
 
 Remaining development sections:
 
-2. Implement server checkout, ownership/eligibility checks, transactional stock and reservation creation, and retry handling.
 3. Add the reusable mock checkout screen and connect purchasing entry points.
 4. Integrate reservation history, notifications, and cancellation/refund behavior.
 5. Verify complete customer/business flows, concurrency, and failure recovery.
@@ -50,7 +52,7 @@ existing backend-only Supabase pattern. Checkout must use the authenticated serv
 API and its existing database access; mobile clients must not write payment rows
 directly. The server must authorize payment reads by buyer ownership as well.
 
-## Planned checkout API (Section 2; not available yet)
+## Checkout API (Section 2)
 
 `POST /api/v1/reservations/checkout`
 
@@ -129,6 +131,7 @@ Run from the repository root:
 
 ```powershell
 npm test -w @bitego/shared
+node --test apps/web/src/server/modules/payments/mock-checkout.service.test.mjs
 node node_modules/prisma/build/index.js validate --schema apps/web/prisma/schema.prisma
 npm run db:generate -w @bitego/web
 npm exec -w @bitego/web -- tsc --noEmit --incremental false
