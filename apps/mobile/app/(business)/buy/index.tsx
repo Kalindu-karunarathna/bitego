@@ -15,9 +15,17 @@ import {
   View,
 } from "react-native";
 
-import type { CategoryDto, ListingDto } from "@bitego/shared";
+import type {
+  CategoryDto,
+  ListingDto,
+  MockCheckoutResponse,
+} from "@bitego/shared";
 
-import { createBuyerReservation } from "@/api/reservations";
+import { getBuyerReservations } from "@/api/reservations";
+import {
+  MockCheckoutModal,
+  type MockCheckoutTarget,
+} from "@/features/payments/MockCheckoutModal";
 
 import {
   fetchDiscoverCategories,
@@ -54,7 +62,8 @@ export default function BusinessBuyScreen() {
   const [detailError, setDetailError] = useState<string | null>(null);
 
   const [reservationQuantity, setReservationQuantity] = useState(1);
-  const [reserving, setReserving] = useState(false);
+  const [checkoutTarget, setCheckoutTarget] =
+    useState<MockCheckoutTarget | null>(null);
   const router = useRouter();
 
   // Load categories
@@ -148,7 +157,7 @@ export default function BusinessBuyScreen() {
   // Open listing details
 
   const openListingDetails = async (listing: ListingDto) => {
-    if (reserving) return;
+    if (checkoutTarget) return;
 
     setSelectedListing(listing);
     setReservationQuantity(1);
@@ -174,7 +183,7 @@ export default function BusinessBuyScreen() {
   // Close listing details
 
   const closeDetails = () => {
-    if (reserving) return;
+    if (checkoutTarget) return;
 
     setSelectedListing(null);
     setDetailError(null);
@@ -195,10 +204,10 @@ export default function BusinessBuyScreen() {
     );
   };
 
-  // Reserve food
+  // Reserve food via Section 3 demo mock checkout
 
-  const handleReserve = async () => {
-    if (!selectedListing || reserving || detailLoading) return;
+  const handleReserve = () => {
+    if (!selectedListing || checkoutTarget || detailLoading) return;
 
     const quantity = Number(reservationQuantity);
 
@@ -223,34 +232,56 @@ export default function BusinessBuyScreen() {
       return;
     }
 
-    setReserving(true);
+    setCheckoutTarget({
+      listingId: selectedListing.id,
+      title: selectedListing.title,
+      shopName: selectedListing.business.name,
+      quantity,
+      unit: selectedListing.unit,
+      unitPrice: selectedListing.price,
+    });
+  };
 
-    try {
-      const reservation = await createBuyerReservation(
-        selectedListing.id,
-        quantity,
-      );
+  const handleCheckoutSuccess = async (response: MockCheckoutResponse) => {
+    setCheckoutTarget(null);
+    setSelectedListing(null);
+    setReservationQuantity(1);
+    setDetailError(null);
 
-      setSelectedListing(null);
-      setReservationQuantity(1);
-      setDetailError(null);
-
-      Alert.alert(
-        "Reservation successful!",
-        `Your food has been reserved successfully.\n\nPickup code: ${reservation.pickupCode}`,
-      );
-
-      await loadListings(true);
-    } catch (err) {
-      Alert.alert(
-        "Reservation failed",
-        err instanceof Error
-          ? err.message
-          : "Unable to reserve this food. Please try again.",
-      );
-    } finally {
-      setReserving(false);
+    let pickupCode: string | null = null;
+    if (response.payment.reservationId) {
+      try {
+        const list = await getBuyerReservations();
+        pickupCode =
+          list.find((r) => r.id === response.payment.reservationId)?.pickupCode ??
+          null;
+      } catch {
+        // Non-critical: buyer can still view pickup code in Reservations.
+      }
     }
+
+    const paymentNote =
+      response.payment.status === "NOT_REQUIRED"
+        ? "Free order confirmed."
+        : `Demo payment succeeded (LKR ${response.payment.amount}).`;
+    const pickupNote = pickupCode ? `\n\nPickup code: ${pickupCode}` : "";
+
+    Alert.alert(
+      "Reservation successful!",
+      `${paymentNote}${pickupNote}`,
+      [
+        {
+          text: "View reservations",
+          onPress: () => router.push("/(business)/buy/reservations"),
+        },
+        {
+          text: "OK",
+          style: "cancel",
+        },
+      ],
+    );
+
+    await loadListings(true);
   };
 
   // Format price
@@ -590,7 +621,7 @@ export default function BusinessBuyScreen() {
       {/* Listing details modal */}
 
       <Modal
-        visible={selectedListing !== null}
+        visible={selectedListing !== null && checkoutTarget === null}
         animationType="slide"
         transparent
         onRequestClose={closeDetails}
@@ -602,7 +633,7 @@ export default function BusinessBuyScreen() {
 
               <Pressable
                 onPress={closeDetails}
-                disabled={reserving}
+                disabled={checkoutTarget !== null}
               >
                 <Text style={styles.modalClose}>×</Text>
               </Pressable>
@@ -749,7 +780,7 @@ export default function BusinessBuyScreen() {
                           styles.quantityButtonDisabled,
                       ]}
                       onPress={decreaseQuantity}
-                      disabled={reservationQuantity <= 1 || reserving}
+                      disabled={reservationQuantity <= 1 || checkoutTarget !== null}
                     >
                       <Text style={styles.quantityButtonText}>−</Text>
                     </Pressable>
@@ -767,7 +798,7 @@ export default function BusinessBuyScreen() {
                       ]}
                       onPress={increaseQuantity}
                       disabled={
-                        reserving ||
+                        checkoutTarget !== null ||
                         reservationQuantity >=
                           selectedListing.quantityAvailable
                       }
@@ -793,31 +824,29 @@ export default function BusinessBuyScreen() {
                   <Pressable
                     style={[
                       styles.reserveButton,
-                      (reserving ||
+                      (checkoutTarget !== null ||
                         selectedListing.quantityAvailable < 1) &&
                         styles.reserveButtonDisabled,
                     ]}
-                    onPress={() => void handleReserve()}
+                    onPress={handleReserve}
                     disabled={
-                      reserving ||
+                      checkoutTarget !== null ||
                       selectedListing.quantityAvailable < 1
                     }
                   >
-                    {reserving ? (
-                      <ActivityIndicator color="#FFFFFF" />
-                    ) : (
-                      <Text style={styles.reserveButtonText}>
-                        {selectedListing.quantityAvailable < 1
-                          ? "Currently unavailable"
-                          : "Reserve food"}
-                      </Text>
-                    )}
+                    <Text style={styles.reserveButtonText}>
+                      {selectedListing.quantityAvailable < 1
+                        ? "Currently unavailable"
+                        : selectedListing.price <= 0
+                          ? "Confirm free order"
+                          : "Proceed to checkout"}
+                    </Text>
                   </Pressable>
 
                   <Pressable
                     style={styles.closeButton}
                     onPress={closeDetails}
-                    disabled={reserving}
+                    disabled={checkoutTarget !== null}
                   >
                     <Text style={styles.closeButtonText}>
                       Close details
@@ -829,6 +858,13 @@ export default function BusinessBuyScreen() {
           </View>
         </View>
       </Modal>
+
+      <MockCheckoutModal
+        visible={checkoutTarget !== null}
+        target={checkoutTarget}
+        onClose={() => setCheckoutTarget(null)}
+        onSuccess={(response) => void handleCheckoutSuccess(response)}
+      />
     </View>
   );
 }

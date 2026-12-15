@@ -1,3 +1,4 @@
+import type { MockCheckoutInput, MockCheckoutResponse } from "@bitego/shared";
 import { apiFetch } from "@/api/client";
 
 export type Reservation = {
@@ -69,4 +70,14 @@ export async function cancelBuyerReservation(
       body: reason ? { reason } : {},
     },
   );
+}
+
+/** Submits a demo mock checkout attempt with client-supplied idempotency key. */
+export async function checkoutMockPayment(
+  input: MockCheckoutInput,
+): Promise<MockCheckoutResponse> {
+  return apiFetch<MockCheckoutResponse>("/reservations/checkout", {
+    method: "POST",
+    body: input,
+  });
 }
