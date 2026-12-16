@@ -1,4 +1,3 @@
-
 import { randomInt } from "node:crypto";
 import type { User } from "@/generated/prisma/client";
 import { ApiError } from "@/lib/http";
@@ -362,6 +361,8 @@ export async function listBuyerReservations(buyerId: string) {
               city: true,
               district: true,
               contactNo: true,
+              latitude: true,
+              longitude: true,
             },
           },
           category: {
@@ -371,7 +372,9 @@ export async function listBuyerReservations(buyerId: string) {
             },
           },
           images: {
-            orderBy: { displayOrder: "asc" },
+            orderBy: {
+              displayOrder: "asc",
+            },
             select: {
               id: true,
               imageUrl: true,
@@ -381,7 +384,9 @@ export async function listBuyerReservations(buyerId: string) {
         },
       },
     },
-    orderBy: { createdAt: "desc" },
+    orderBy: {
+      createdAt: "desc",
+    },
     take: 100,
   });
 }
@@ -487,27 +492,26 @@ export async function cancelReservation(
     };
   });
 
-  // Notify the business only after cancellation commits successfully.
-// Notify both buyer and business owner after cancellation commits.
-await Promise.all([
-  notifySafely({
-    userId: buyerId,
-    type: "RESERVATION_CANCELLED",
-    title: "Reservation cancelled",
-    message: "Your food reservation has been cancelled successfully.",
-    listingId: result.reservation.listingId,
-    reservationId: result.reservation.id,
-  }),
+  // Notify both parties only after cancellation commits successfully.
+  await Promise.all([
+    notifySafely({
+      userId: buyerId,
+      type: "RESERVATION_CANCELLED",
+      title: "Reservation cancelled",
+      message: "Your food reservation has been cancelled successfully.",
+      listingId: result.reservation.listingId,
+      reservationId: result.reservation.id,
+    }),
 
-  notifySafely({
-    userId: result.businessOwnerId,
-    type: "RESERVATION_CANCELLED",
-    title: "Reservation cancelled",
-    message: "A buyer has cancelled a reservation for your listing.",
-    listingId: result.reservation.listingId,
-    reservationId: result.reservation.id,
-  }),
-]);
+    notifySafely({
+      userId: result.businessOwnerId,
+      type: "RESERVATION_CANCELLED",
+      title: "Reservation cancelled",
+      message: "A buyer has cancelled a reservation for your listing.",
+      listingId: result.reservation.listingId,
+      reservationId: result.reservation.id,
+    }),
+  ]);
 
   return result.reservation;
 }
