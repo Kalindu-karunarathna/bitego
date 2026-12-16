@@ -3,6 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { ApiError } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
 import { notify } from "@/server/modules/notifications/notify";
+import { refundMockPaymentsForReservations } from "@/server/modules/payments/mock-refund.service";
 
 // Admin: review the reports users send about food listings. Owner: Kalindu.
 // Every decision is saved in the audit log.
@@ -72,7 +73,7 @@ export async function listReports(status: ReportStatusFilter): Promise<AdminRepo
 }
 
 type Tx = Prisma.TransactionClient;
-type CancelledBooking = { id: string; buyerId: string; listingId: string; title: string };
+type CancelledBooking = { id: string; buyerId: string; listingId: string; title: string; refunded: boolean };
 
 // Cancels open listings and the reservations on them. Same rules as a seller cancelling a listing.
 async function cancelListings(tx: Tx, listingIds: string[], reason: string): Promise<CancelledBooking[]> {
@@ -92,11 +93,14 @@ async function cancelListings(tx: Tx, listingIds: string[], reason: string): Pro
     where: { listingId: { in: openIds }, status: "CONFIRMED" },
     select: { id: true, buyerId: true, listingId: true, quantity: true },
   });
+  let refundedIds = new Set<string>();
   if (bookings.length > 0) {
+    const bookingIds = bookings.map((b) => b.id);
     await tx.reservation.updateMany({
-      where: { id: { in: bookings.map((b) => b.id) } },
+      where: { id: { in: bookingIds } },
       data: { status: "CANCELLED", cancelledAt: new Date(), cancelReason: reason },
     });
+    refundedIds = await refundMockPaymentsForReservations(tx, bookingIds);
     const perListing = new Map<string, number>();
     for (const b of bookings) perListing.set(b.listingId, (perListing.get(b.listingId) ?? 0) + b.quantity);
     for (const [listingId, qty] of perListing) {
@@ -109,6 +113,7 @@ async function cancelListings(tx: Tx, listingIds: string[], reason: string): Pro
     buyerId: b.buyerId,
     listingId: b.listingId,
     title: titles.get(b.listingId) ?? "your listing",
+    refunded: refundedIds.has(b.id),
   }));
 }
 
@@ -211,7 +216,9 @@ export async function reviewReport(reportId: string, adminId: string, input: Rev
         userId: b.buyerId,
         type: "RESERVATION_CANCELLED",
         title: "Your reservation was cancelled",
-        message: `${b.title} was removed by BiteGo. Your reservation is cancelled.`,
+        message: b.refunded
+          ? `${b.title} was removed by BiteGo. Your reservation is cancelled and your demo payment has been refunded.`
+          : `${b.title} was removed by BiteGo. Your reservation is cancelled.`,
         listingId: b.listingId,
         reservationId: b.id,
       }).catch((err) => console.error("notify failed after report action:", err)),

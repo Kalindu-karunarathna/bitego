@@ -120,6 +120,25 @@ enum ReservationStatus {
   @@map("reservation_status")
 }
 
+// Demo checkout results only. No real gateway or card information is stored.
+enum MockPaymentStatus {
+  SUCCEEDED
+  FAILED
+  CANCELLED
+  NOT_REQUIRED
+  REFUNDED
+
+  @@map("mock_payment_status")
+}
+
+enum MockPaymentSimulation {
+  SUCCESS
+  FAILURE
+  CANCEL
+
+  @@map("mock_payment_simulation")
+}
+
 enum NotificationType {
   NEW_NEARBY_LISTING
   NEW_RESERVATION
@@ -179,6 +198,7 @@ model User {
   preference           UserPreference?
   deviceTokens         DeviceToken[]
   reservations         Reservation[]
+  mockPayments         MockPayment[]
   notifications        Notification[]
   reviews              Review[]
   reportsFiled         Report[]               @relation("ReportReporter")
@@ -318,6 +338,7 @@ model FoodListing {
   category      Category       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   images        ListingImage[]
   reservations  Reservation[]
+  mockPayments  MockPayment[]
   reports       Report[]
   notifications Notification[]
 
@@ -345,7 +366,7 @@ model ListingImage {
 
 // ───────────────────────────── Reservations ─────────────────────────────
 
-// Payment is cash on pickup, so there is no payment table.
+// Existing reservations use cash on pickup. Demo checkout may attach one MockPayment.
 // Whether it was B2B is known from the buyer's role (BUSINESS).
 // unitPrice and totalPrice are copied from the listing at booking time.
 // pickupCode: short random code shown by the buyer; the seller enters it to confirm pickup.
@@ -367,11 +388,40 @@ model Reservation {
   listing       FoodListing    @relation(fields: [listingId], references: [id], onDelete: Restrict)
   buyer         User           @relation(fields: [buyerId], references: [id], onDelete: Restrict)
   review        Review?
+  mockPayment   MockPayment?
   notifications Notification[]
 
   @@index([buyerId, status])
   @@index([listingId, status])
   @@map("reservations")
+}
+
+// Terminal mock checkout attempts. Success/free orders link a reservation; failures
+// and cancelled attempts do not. Section 2 will write both in one transaction.
+model MockPayment {
+  id             String                @id @default(uuid()) @db.Uuid
+  buyerId        String                @map("buyer_id") @db.Uuid
+  listingId      String                @map("listing_id") @db.Uuid
+  reservationId  String?               @unique @map("reservation_id") @db.Uuid
+  idempotencyKey String                @map("idempotency_key") @db.Uuid
+  quantity       Int
+  unitPrice      Decimal               @map("unit_price") @db.Decimal(10, 2)
+  amount         Decimal               @db.Decimal(10, 2)
+  currency       String                @default("LKR") @db.Char(3)
+  isMock         Boolean               @default(true) @map("is_mock")
+  simulation     MockPaymentSimulation
+  status         MockPaymentStatus
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  buyer       User         @relation(fields: [buyerId], references: [id], onDelete: Restrict)
+  listing     FoodListing  @relation(fields: [listingId], references: [id], onDelete: Restrict)
+  reservation Reservation? @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+
+  @@unique([buyerId, idempotencyKey])
+  @@index([buyerId, createdAt])
+  @@index([listingId])
+  @@map("mock_payments")
 }
 
 // ───────────────────────────── Notifications ─────────────────────────────

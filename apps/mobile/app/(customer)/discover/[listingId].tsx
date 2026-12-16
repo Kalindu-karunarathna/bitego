@@ -1,4 +1,4 @@
-﻿import { ReportButton } from "@/features/reports/ReportButton";
+import { ReportButton } from "@/features/reports/ReportButton";
 import { useEffect, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 
@@ -14,10 +14,11 @@ import {
 } from "react-native";
 
 import { ApiRequestError } from "@/api/client";
-import { createBuyerReservation } from "@/api/reservations";
+import { getBuyerReservations } from "@/api/reservations";
 import { fetchListingDetail } from "@/features/discover/discoverApi";
+import { MockCheckoutModal } from "@/features/payments/MockCheckoutModal";
 
-import type { ListingDto } from "@bitego/shared";
+import type { ListingDto, MockCheckoutResponse } from "@bitego/shared";
 
 const COLORS = {
   background: "#FFF9F1",
@@ -70,7 +71,7 @@ export default function ListingDetailsScreen() {
   const [error, setError] = useState<string | null>(null);
 
   const [quantity, setQuantity] = useState(1);
-  const [reserving, setReserving] = useState(false);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
@@ -125,8 +126,8 @@ export default function ListingDetailsScreen() {
         )
       : 0;
 
-  async function handleReservation() {
-    if (!listing || reserving) return;
+  function handleReservation() {
+    if (!listing || checkoutOpen) return;
 
     if (quantity < 1 || quantity > listing.quantityAvailable) {
       Alert.alert(
@@ -136,39 +137,45 @@ export default function ListingDetailsScreen() {
       return;
     }
 
-    try {
-      setReserving(true);
+    setCheckoutOpen(true);
+  }
 
-      const reservation = await createBuyerReservation(
-        listing.id,
-        quantity,
-      );
+  async function handleCheckoutSuccess(response: MockCheckoutResponse) {
+    setCheckoutOpen(false);
+    setRetryKey((value) => value + 1);
 
-      Alert.alert(
-        "Reservation confirmed!",
-        `Your food has been reserved successfully.\n\nPickup code: ${reservation.pickupCode}`,
-        [
-          {
-            text: "View reservations",
-            onPress: () =>
-              router.push("/(customer)/reservations"),
-          },
-          {
-            text: "Continue browsing",
-            style: "cancel",
-          },
-        ],
-      );
-    } catch (err) {
-      const message =
-        err instanceof ApiRequestError
-          ? err.message
-          : "Something went wrong. Please try again.";
-
-      Alert.alert("Reservation failed", message);
-    } finally {
-      setReserving(false);
+    let pickupCode: string | null = null;
+    if (response.payment.reservationId) {
+      try {
+        const list = await getBuyerReservations();
+        pickupCode =
+          list.find((r) => r.id === response.payment.reservationId)?.pickupCode ??
+          null;
+      } catch {
+        // Non-critical: buyer can still view pickup code in Reservations.
+      }
     }
+
+    const paymentNote =
+      response.payment.status === "NOT_REQUIRED"
+        ? "Free order confirmed."
+        : `Demo payment succeeded (LKR ${response.payment.amount}).`;
+    const pickupNote = pickupCode ? `\n\nPickup code: ${pickupCode}` : "";
+
+    Alert.alert(
+      "Reservation confirmed!",
+      `${paymentNote}${pickupNote}`,
+      [
+        {
+          text: "View reservations",
+          onPress: () => router.push("/(customer)/reservations"),
+        },
+        {
+          text: "Continue browsing",
+          style: "cancel",
+        },
+      ],
+    );
   }
 
   if (loading) {
@@ -404,25 +411,37 @@ export default function ListingDetailsScreen() {
         </View>
 
         <Pressable
-          onPress={() => void handleReservation()}
-          disabled={available <= 0 || reserving}
+          onPress={handleReservation}
+          disabled={available <= 0 || checkoutOpen}
           style={[
             styles.reserveButton,
-            (available <= 0 || reserving) &&
+            (available <= 0 || checkoutOpen) &&
               styles.reserveDisabled,
           ]}
         >
-          {reserving ? (
-            <ActivityIndicator color="#FFFFFF" />
-          ) : (
-            <Text style={styles.reserveButtonText}>
-              {available <= 0
-                ? "Out of stock"
-                : "Reserve food"}
-            </Text>
-          )}
+          <Text style={styles.reserveButtonText}>
+            {available <= 0
+              ? "Out of stock"
+              : listing.price <= 0
+                ? "Confirm free order"
+                : "Proceed to checkout"}
+          </Text>
         </Pressable>
       </View>
+
+      <MockCheckoutModal
+        visible={checkoutOpen}
+        target={{
+          listingId: listing.id,
+          title: listing.title,
+          shopName: listing.business.name,
+          quantity,
+          unit: listing.unit,
+          unitPrice: listing.price,
+        }}
+        onClose={() => setCheckoutOpen(false)}
+        onSuccess={(response) => void handleCheckoutSuccess(response)}
+      />
     </View>
   );
 }

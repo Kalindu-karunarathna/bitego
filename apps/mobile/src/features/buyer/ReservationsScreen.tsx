@@ -21,6 +21,7 @@ import {
   createBuyerReview,
   getBuyerReviewedReservationIds,
 } from "@/api/reviews";
+import { getPaymentBadgeInfo } from "@/features/payments/mockCheckout";
 
 const COLORS = {
   background: "#F3E9E0",
@@ -314,13 +315,16 @@ const filteredReservations = useMemo(() => {
     setError(null);
 
     try {
-      await cancelBuyerReservation(reservation.id);
+      const cancelled = await cancelBuyerReservation(reservation.id);
 
       await loadReservations(false);
 
+      const refunded = cancelled.mockPayment?.status === "REFUNDED";
       Alert.alert(
         "Reservation cancelled",
-        "Your reservation has been cancelled successfully.",
+        refunded
+          ? "Your reservation has been cancelled and your demo payment has been refunded."
+          : "Your reservation has been cancelled successfully.",
       );
     } catch (err) {
       setError(
@@ -398,6 +402,11 @@ const filteredReservations = useMemo(() => {
       .filter(Boolean)
       .join(", ");
 
+    const paymentBadge = getPaymentBadgeInfo(
+      reservation.mockPayment,
+      reservation.totalPrice,
+    );
+
     const details = [
       `Food: ${listing.title}`,
       `Shop: ${business.name}`,
@@ -405,6 +414,7 @@ const filteredReservations = useMemo(() => {
       `Date: ${formatDate(listing.pickupStart)}`,
       `Quantity: ${reservation.quantity} ${listing.unit}`,
       `Total: ${formatPrice(reservation.totalPrice)}`,
+      `Payment: ${paymentBadge.label}`,
       "",
       reservation.status === "CANCELLED" ||
       reservation.status === "EXPIRED"
@@ -554,6 +564,10 @@ const filteredReservations = useMemo(() => {
 
             const hasReviewed =
               reviewedReservationIds.includes(reservation.id);
+            const paymentBadge = getPaymentBadgeInfo(
+              reservation.mockPayment,
+              reservation.totalPrice,
+            );
 
             console.log("[REVIEW DEBUG]", {
               reservationId: reservation.id,
@@ -585,35 +599,56 @@ const filteredReservations = useMemo(() => {
                   )}
 
                   <View style={styles.foodInfo}>
-                    <View
-                      style={[
-                        styles.statusBadge,
-                        {
-                          backgroundColor:
-                            getStatusBackground(status),
-                        },
-                      ]}
-                    >
+                    <View style={styles.badgeRow}>
                       <View
                         style={[
-                          styles.statusDot,
+                          styles.statusBadge,
                           {
                             backgroundColor:
-                              getStatusColor(status),
-                          },
-                        ]}
-                      />
-
-                      <Text
-                        style={[
-                          styles.statusText,
-                          {
-                            color: getStatusColor(status),
+                              getStatusBackground(status),
                           },
                         ]}
                       >
-                        {getStatusLabel(status)}
-                      </Text>
+                        <View
+                          style={[
+                            styles.statusDot,
+                            {
+                              backgroundColor:
+                                getStatusColor(status),
+                            },
+                          ]}
+                        />
+
+                        <Text
+                          style={[
+                            styles.statusText,
+                            {
+                              color: getStatusColor(status),
+                            },
+                          ]}
+                        >
+                          {getStatusLabel(status)}
+                        </Text>
+                      </View>
+
+                      <View
+                        style={[
+                          styles.paymentBadge,
+                          {
+                            backgroundColor:
+                              paymentBadge.backgroundColor,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.paymentBadgeText,
+                            { color: paymentBadge.textColor },
+                          ]}
+                        >
+                          {paymentBadge.label}
+                        </Text>
+                      </View>
                     </View>
 
                     <Text
@@ -916,6 +951,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 5,
     marginBottom: 6,
+  },
+  badgeRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 6,
+    marginBottom: 6,
+  },
+  paymentBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  paymentBadgeText: {
+    fontSize: 9,
+    fontWeight: "700",
   },
   statusDot: {
     width: 6,
