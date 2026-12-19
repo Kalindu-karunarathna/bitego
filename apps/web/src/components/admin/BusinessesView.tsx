@@ -48,7 +48,7 @@ export function BusinessesView() {
           <button
             key={s}
             onClick={() => changeFilter(s)}
-            className={`rounded-full border px-4 py-1.5 text-sm ${filter === s ? "border-green-700 bg-green-700 text-white" : "border-zinc-300 dark:border-zinc-700"}`}
+            className={`rounded-full border px-4 py-1.5 text-sm ${filter === s ? "border-brand bg-brand text-white" : "border-zinc-300 dark:border-zinc-700"}`}
           >
             {LABEL[s]}
           </button>
@@ -108,7 +108,7 @@ function BusinessCard({ business: b, onChanged }: { business: AdminBusinessDto; 
         href={`https://www.google.com/maps?q=${b.latitude},${b.longitude}`}
         target="_blank"
         rel="noreferrer"
-        className="text-sm text-green-700 underline"
+        className="text-sm text-brand-fg underline"
       >
         View shop location on the map ({b.latitude.toFixed(5)}, {b.longitude.toFixed(5)})
       </a>
@@ -144,7 +144,7 @@ function BusinessCard({ business: b, onChanged }: { business: AdminBusinessDto; 
             <button
               disabled={busy}
               onClick={() => act("approve")}
-              className="rounded-md bg-green-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+              className="rounded-md bg-brand px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
             >
               Approve
             </button>

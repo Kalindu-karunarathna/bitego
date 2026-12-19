@@ -154,7 +154,7 @@ export function ReportsView() {
                   <button
                     disabled={busyId === r.id}
                     onClick={() => decide(r, "RESOLVE")}
-                    className="rounded-md border border-green-700 px-3 py-1.5 text-green-700 disabled:opacity-50"
+                    className="rounded-md border border-brand px-3 py-1.5 text-brand-fg disabled:opacity-50"
                   >
                     Mark resolved
                   </button>

@@ -17,7 +17,7 @@ export function BusinessLocationMap({
   const [ready, setReady] = useState(false);
   const [laidOut, setLaidOut] = useState(false);
   const state = usePickupRoute(options);
-  const { latitude, longitude } = state.route?.destination ?? options;
+  const { latitude, longitude } =  options;
   const validShop = validPickupCoordinates({ latitude, longitude });
 
   useEffect(() => {

@@ -5,7 +5,7 @@ import { configProblems } from "@/lib/env";
 import { AuthProvider, useAuth } from "@/features/auth/AuthProvider";
 import { Banner, Body, Button, Loading, Screen, Title } from "@/components/ui";
 
-// Root layout: decides which group of screens a user may see.
+// Root layout: decides which group of screens a user may see...
 //   signed out             -> (auth)
 //   CUSTOMER               -> (customer)
 //   BUSINESS + ACTIVE      -> (business)

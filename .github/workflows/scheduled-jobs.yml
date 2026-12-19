@@ -1,0 +1,40 @@
+# BiteGo scheduled jobs.
+# Vercel's free plan only runs a cron once a day, so GitHub Actions calls our cron endpoints instead.
+# Needs two repository secrets: APP_URL (https://your-app.vercel.app, no trailing slash) and CRON_SECRET.
+name: Scheduled jobs
+
+on:
+  schedule:
+    - cron: "*/10 * * * *" # every 10 minutes: expire listings + send reminders
+    - cron: "17 * * * *"   # hourly: delete photos of expired/cancelled listings
+  workflow_dispatch: {}    # lets you run it by hand from the Actions tab
+
+jobs:
+  call-endpoints:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call cron endpoints
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          set -u
+          if [ -z "${APP_URL}" ] || [ -z "${CRON_SECRET}" ]; then
+            echo "APP_URL or CRON_SECRET secret is missing"; exit 1
+          fi
+          call() {
+            echo "-> $1"
+            curl -fsS --max-time 60 --retry 2 -H "Authorization: Bearer ${CRON_SECRET}" "${APP_URL}/api/v1/cron/$1"
+            echo
+          }
+          status=0
+          if [ "${SCHEDULE}" != "17 * * * *" ]; then
+            call expire || status=1
+            call remind || status=1
+          fi
+          if [ "${SCHEDULE}" = "17 * * * *" ] || [ -z "${SCHEDULE}" ]; then
+            call cleanup-images || status=1
+          fi
+          exit $status

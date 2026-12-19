@@ -109,7 +109,7 @@ export function ReservationsOverview() {
             onClick={() => changeStatus(s)}
             className={`rounded-full border px-4 py-1.5 text-sm ${
               status === s
-                ? "border-green-700 bg-green-700 text-white"
+                ? "border-brand bg-brand text-white"
                 : "border-zinc-300 dark:border-zinc-700"
             }`}
           >

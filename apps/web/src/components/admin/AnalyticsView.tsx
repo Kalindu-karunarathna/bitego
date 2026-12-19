@@ -51,7 +51,7 @@ export function AnalyticsView() {
               key={r}
               onClick={() => changeRange(r)}
               aria-pressed={range === r}
-              className={`rounded-full border px-4 py-1.5 text-sm ${range === r ? "border-green-700 bg-green-700 text-white" : "border-zinc-300 dark:border-zinc-700"}`}
+              className={`rounded-full border px-4 py-1.5 text-sm ${range === r ? "border-brand bg-brand text-white" : "border-zinc-300 dark:border-zinc-700"}`}
             >
               Last {r} days
             </button>
@@ -122,7 +122,7 @@ export function AnalyticsView() {
                 <dt className="text-zinc-500">Waiting for approval</dt>
                 <dd>
                   {data.businesses.pending > 0 ? (
-                    <Link href="/admin/businesses" className="font-semibold text-green-700 underline">
+                    <Link href="/admin/businesses" className="font-semibold text-brand-fg underline">
                       {fmt(data.businesses.pending)} to review
                     </Link>
                   ) : (

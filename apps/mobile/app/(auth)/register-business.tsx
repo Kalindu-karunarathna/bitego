@@ -2,9 +2,9 @@ import { BUSINESS_TYPES, registerSchema, type BusinessType } from "@bitego/share
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { ApiRequestError } from "@/api/client";
-import { Banner, Body, Button, ChoiceChips, Heading, Screen, TextField, Title } from "@/components/ui";
 import { LocationPicker, type Coordinates } from "@/components/LocationPicker";
 import { useAuth } from "@/features/auth/AuthProvider";
+import { AuthScreen, BrandBanner, BrandButton, BrandChips, BrandField, FormCard, SectionTitle } from "@/features/auth/brand";
 import { toFieldErrors } from "@/features/auth/formErrors";
 
 const TYPE_LABEL: Record<BusinessType, string> = {
@@ -74,38 +74,47 @@ export default function RegisterBusiness() {
   }
 
   return (
-    <Screen>
-      <Title>Business account</Title>
-      <Body muted>An admin reviews every business before it can post food.</Body>
+    <AuthScreen
+      compact
+      variant="business"
+      title="Join as a business"
+      subtitle="Turn surplus food into sales. An admin reviews every business before it can post food."
+      onBack={() => router.back()}
+    >
+      <SectionTitle n={1}>Your details</SectionTitle>
+      <FormCard>
+        <BrandField label="Your full name" icon="user" value={form.fullName} onChangeText={set("fullName")} error={errors.fullName} autoCapitalize="words" autoComplete="name" />
+        <BrandField label="Email" icon="mail" value={form.email} onChangeText={set("email")} error={errors.email} keyboardType="email-address" autoCapitalize="none" autoComplete="email" placeholder="you@example.com" />
+        <BrandField label="Your phone" icon="phone" optional value={form.phone} onChangeText={set("phone")} error={errors.phone} keyboardType="phone-pad" autoComplete="tel" />
+        <BrandField label="Password" icon="lock" value={form.password} onChangeText={set("password")} error={errors.password} secure autoCapitalize="none" autoComplete="new-password" placeholder="Choose a password" />
+      </FormCard>
 
-      <Heading>Your details</Heading>
-      <TextField label="Your full name" value={form.fullName} onChangeText={set("fullName")} error={errors.fullName} autoCapitalize="words" />
-      <TextField label="Email" value={form.email} onChangeText={set("email")} error={errors.email} keyboardType="email-address" autoCapitalize="none" />
-      <TextField label="Your phone" optional value={form.phone} onChangeText={set("phone")} error={errors.phone} keyboardType="phone-pad" />
-      <TextField label="Password" value={form.password} onChangeText={set("password")} error={errors.password} secure autoCapitalize="none" />
+      <SectionTitle n={2}>Your business</SectionTitle>
+      <FormCard>
+        <BrandField label="Business name" icon="store" value={form.name} onChangeText={set("name")} error={errors["business.name"]} autoCapitalize="words" />
+        <BrandChips
+          label="Type"
+          options={BUSINESS_TYPES.map((t) => ({ value: t, label: TYPE_LABEL[t] }))}
+          value={type}
+          onChange={setType}
+          error={errors["business.type"]}
+        />
+        <BrandField label="Business phone" icon="phone" value={form.contactNo} onChangeText={set("contactNo")} error={errors["business.contactNo"]} keyboardType="phone-pad" placeholder="0112345678" />
+        <BrandField label="Registration number" optional value={form.registrationNo} onChangeText={set("registrationNo")} error={errors["business.registrationNo"]} />
+        <BrandField label="Description" optional multiline value={form.description} onChangeText={set("description")} error={errors["business.description"]} />
+      </FormCard>
 
-      <Heading>Your business</Heading>
-      <TextField label="Business name" value={form.name} onChangeText={set("name")} error={errors["business.name"]} autoCapitalize="words" />
-      <ChoiceChips
-        label="Type"
-        options={BUSINESS_TYPES.map((t) => ({ value: t, label: TYPE_LABEL[t] }))}
-        value={type}
-        onChange={setType}
-        error={errors["business.type"]}
-      />
-      <TextField label="Business phone" value={form.contactNo} onChangeText={set("contactNo")} error={errors["business.contactNo"]} keyboardType="phone-pad" placeholder="0112345678" />
-      <TextField label="Registration number" optional value={form.registrationNo} onChangeText={set("registrationNo")} error={errors["business.registrationNo"]} />
-      <TextField label="Description" optional multiline value={form.description} onChangeText={set("description")} error={errors["business.description"]} />
+      <SectionTitle n={3}>Shop location</SectionTitle>
+      <FormCard>
+        <BrandField label="Address" icon="pin" value={form.addressLine} onChangeText={set("addressLine")} error={errors["business.addressLine"]} />
+        <BrandField label="City" value={form.city} onChangeText={set("city")} error={errors["business.city"]} autoCapitalize="words" />
+        <BrandField label="District" optional value={form.district} onChangeText={set("district")} error={errors["business.district"]} autoCapitalize="words" />
+        <LocationPicker value={coords} onChange={setCoords} error={errors.location} />
+      </FormCard>
 
-      <Heading>Shop location</Heading>
-      <TextField label="Address" value={form.addressLine} onChangeText={set("addressLine")} error={errors["business.addressLine"]} />
-      <TextField label="City" value={form.city} onChangeText={set("city")} error={errors["business.city"]} autoCapitalize="words" />
-      <TextField label="District" optional value={form.district} onChangeText={set("district")} error={errors["business.district"]} autoCapitalize="words" />
-      <LocationPicker value={coords} onChange={setCoords} error={errors.location} />
-
-      {formError ? <Banner tone="error">{formError}</Banner> : null}
-      <Button title="Submit for approval" onPress={submit} loading={busy} />
-      <Button title="Back" variant="link" onPress={() => router.back()} />
-    </Screen>
+      {formError ? <BrandBanner tone="error">{formError}</BrandBanner> : null}
+      <BrandButton title="Submit for approval" icon="arrow" onPress={submit} loading={busy} />
+      <BrandButton title="Back" variant="link" onPress={() => router.back()} />
+    </AuthScreen>
   );
 }

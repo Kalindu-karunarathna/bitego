@@ -90,7 +90,7 @@ function AddCategory({ onAdded }: { onAdded: () => void }) {
             </option>
           ))}
         </select>
-        <button type="submit" disabled={busy} className="rounded-md bg-green-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
+        <button type="submit" disabled={busy} className="rounded-md bg-brand px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
           Add
         </button>
       </div>
@@ -134,7 +134,7 @@ function CategoryRow({ category: c, onChanged }: { category: AdminCategoryDto; o
               </option>
             ))}
           </select>
-          <button disabled={busy} onClick={() => patch({ name, description, b2bSuitability: suitability })} className="rounded-md bg-green-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
+          <button disabled={busy} onClick={() => patch({ name, description, b2bSuitability: suitability })} className="rounded-md bg-brand px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
             Save
           </button>
           <button onClick={() => setEditing(false)} className="rounded-md border border-zinc-300 px-4 py-2 text-sm dark:border-zinc-700">
@@ -159,7 +159,7 @@ function CategoryRow({ category: c, onChanged }: { category: AdminCategoryDto; o
             <button
               disabled={busy}
               onClick={() => patch({ isActive: !c.isActive })}
-              className={`rounded-md border px-3 py-1.5 text-sm disabled:opacity-50 ${c.isActive ? "border-red-600 text-red-600" : "border-green-700 text-green-700"}`}
+              className={`rounded-md border px-3 py-1.5 text-sm disabled:opacity-50 ${c.isActive ? "border-red-600 text-red-600" : "border-brand text-brand-fg"}`}
             >
               {c.isActive ? "Hide" : "Show"}
             </button>

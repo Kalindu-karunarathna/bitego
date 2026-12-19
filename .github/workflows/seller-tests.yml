@@ -1,0 +1,26 @@
+name: Seller tests
+
+on:
+  pull_request:
+  push:
+    branches: [main, kajanika]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: seller-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: node --test "apps/*/src/**/tests/*.test.mjs" "packages/shared/tests/*.test.mjs"

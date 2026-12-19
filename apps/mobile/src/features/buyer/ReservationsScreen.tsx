@@ -11,7 +11,9 @@ import {
   TextInput,
   View,
 } from "react-native";
+
 import { Screen, Loading, Spacer } from "@/components/ui";
+import { BusinessLocationMap } from "@/features/notifications/BusinessLocationMap";
 import {
   cancelBuyerReservation,
   getBuyerReservations,
@@ -46,10 +48,19 @@ const TABS = [
 
 type TabValue = (typeof TABS)[number]["value"];
 
+type BusinessWithCoordinates = Reservation["listing"]["business"] & {
+  latitude?: number | string | null;
+  longitude?: number | string | null;
+};
+
 function formatPrice(value: string | number) {
   const amount = Number(value);
 
-  if (!Number.isFinite(amount) || amount === 0) {
+  if (!Number.isFinite(amount)) {
+    return "Not available";
+  }
+
+  if (amount === 0) {
     return "FREE";
   }
 
@@ -146,11 +157,13 @@ function belongsToTab(
       return reservation.status === "CANCELLED";
 
     case "NO_SHOW":
-      return reservation.status === "EXPIRED" || reservation.status === "NO_SHOW";
+      return (
+        reservation.status === "EXPIRED" ||
+        reservation.status === "NO_SHOW"
+      );
   }
 }
 
-// Used to sort cancelled reservations from newest to oldest.
 function getCancellationTimestamp(reservation: Reservation) {
   const record = reservation as Reservation & {
     cancelledAt?: string | null;
@@ -176,13 +189,10 @@ function getEmptyTitle(tab: TabValue) {
   switch (tab) {
     case "UPCOMING":
       return "No upcoming reservations";
-
     case "COMPLETED":
       return "No completed reservations";
-
     case "CANCELLED":
       return "No cancelled reservations";
-
     case "NO_SHOW":
       return "No no-show reservations";
   }
@@ -192,16 +202,51 @@ function getEmptyDescription(tab: TabValue) {
   switch (tab) {
     case "UPCOMING":
       return "Your confirmed reservations waiting for pickup will appear here.";
-
     case "COMPLETED":
       return "Your successfully picked-up reservations will appear here.";
-
     case "CANCELLED":
       return "Your cancelled reservations will appear here.";
-
     case "NO_SHOW":
       return "Reservations marked as not picked up within the pickup window will appear here.";
   }
+}
+
+function getBusinessCoordinates(
+  business: Reservation["listing"]["business"],
+) {
+  const location = business as BusinessWithCoordinates;
+
+  const hasLatitude =
+    location.latitude !== null &&
+    location.latitude !== undefined &&
+    String(location.latitude).trim() !== "";
+
+  const hasLongitude =
+    location.longitude !== null &&
+    location.longitude !== undefined &&
+    String(location.longitude).trim() !== "";
+
+  const latitude = hasLatitude
+    ? Number(location.latitude)
+    : NaN;
+
+  const longitude = hasLongitude
+    ? Number(location.longitude)
+    : NaN;
+
+  const hasCoordinates =
+    Number.isFinite(latitude) &&
+    Number.isFinite(longitude) &&
+    latitude >= -90 &&
+    latitude <= 90 &&
+    longitude >= -180 &&
+    longitude <= 180;
+
+  return {
+    latitude,
+    longitude,
+    hasCoordinates,
+  };
 }
 
 export default function ReservationsScreen() {
@@ -215,6 +260,7 @@ export default function ReservationsScreen() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
   const [cancellingId, setCancellingId] =
     useState<string | null>(null);
 
@@ -225,6 +271,10 @@ export default function ReservationsScreen() {
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState("");
   const [submittingReview, setSubmittingReview] = useState(false);
+
+  // Pickup details state
+  const [pickupDetailsReservation, setPickupDetailsReservation] =
+    useState<Reservation | null>(null);
 
   // Load buyer reservations
   const loadReservations = useCallback(
@@ -255,12 +305,6 @@ export default function ReservationsScreen() {
   const loadReviewedReservationIds = useCallback(async () => {
     try {
       const ids = await getBuyerReviewedReservationIds();
-
-      console.log("[REVIEW API DEBUG]", {
-        ids,
-        isArray: Array.isArray(ids),
-      });
-
       setReviewedReservationIds(ids);
     } catch (err) {
       console.warn(
@@ -276,35 +320,29 @@ export default function ReservationsScreen() {
     void loadReviewedReservationIds();
   }, [loadReservations, loadReviewedReservationIds]);
 
-  // Filter reservations according to the selected tab.
-  
-// Filter reservations according to the selected tab.
-// Show only the latest 5 reservations in each tab.
-const filteredReservations = useMemo(() => {
-  const filtered = reservations.filter((reservation) =>
-    belongsToTab(reservation, activeTab),
-  );
-
-  // Sort cancelled reservations by cancellation date.
-  if (activeTab === "CANCELLED") {
-    filtered.sort(
-      (a, b) =>
-        getCancellationTimestamp(b) -
-        getCancellationTimestamp(a),
+  // Filter and sort reservations for the selected tab.
+  // Display only the latest five reservations in each tab.
+  const filteredReservations = useMemo(() => {
+    const filtered = reservations.filter((reservation) =>
+      belongsToTab(reservation, activeTab),
     );
-  } else {
-    // Sort other reservations by creation date.
-    filtered.sort(
-      (a, b) =>
-        new Date(b.createdAt).getTime() -
-        new Date(a.createdAt).getTime(),
-    );
-  }
 
-  // Display only the latest 5 in the selected tab.
-  return filtered.slice(0, 5);
-}, [reservations, activeTab]);
+    if (activeTab === "CANCELLED") {
+      filtered.sort(
+        (a, b) =>
+          getCancellationTimestamp(b) -
+          getCancellationTimestamp(a),
+      );
+    } else {
+      filtered.sort(
+        (a, b) =>
+          new Date(b.createdAt).getTime() -
+          new Date(a.createdAt).getTime(),
+      );
+    }
 
+    return filtered.slice(0, 5);
+  }, [reservations, activeTab]);
 
   // Cancel reservation
   const confirmCancellation = async (
@@ -358,7 +396,7 @@ const filteredReservations = useMemo(() => {
         comment: reviewComment.trim() || undefined,
       });
 
-      // Immediately mark this reservation as reviewed
+      // Immediately mark this reservation as reviewed.
       setReviewedReservationIds((previousIds) =>
         previousIds.includes(submittedReservationId)
           ? previousIds
@@ -387,73 +425,7 @@ const filteredReservations = useMemo(() => {
 
   // Show pickup details
   const handlePickupDetails = (reservation: Reservation) => {
-    const listing = reservation.listing;
-    const business = listing.business;
-
-    const address = [
-      business.addressLine,
-      business.city,
-      business.district,
-    ]
-      .filter(Boolean)
-      .join(", ");
-
-    const details = [
-      `Food: ${listing.title}`,
-      `Shop: ${business.name}`,
-      `Pickup: ${getPickupTime(reservation)}`,
-      `Date: ${formatDate(listing.pickupStart)}`,
-      `Quantity: ${reservation.quantity} ${listing.unit}`,
-      `Total: ${formatPrice(reservation.totalPrice)}`,
-      "",
-      reservation.status === "CANCELLED" ||
-      reservation.status === "EXPIRED"
-        ? "Pickup code: invalidated"
-        : `Pickup code: ${reservation.pickupCode}`,
-      address ? `Location: ${address}` : "",
-      business.contactNo
-        ? `Contact: ${business.contactNo}`
-        : "",
-      listing.pickupNote ? `Note: ${listing.pickupNote}` : "",
-    ]
-      .filter(Boolean)
-      .join("\n");
-
-    const canCancel =
-      reservation.status === "CONFIRMED" &&
-      new Date(listing.pickupEnd).getTime() > Date.now();
-
-    Alert.alert("Pickup details", details, [
-      { text: "Close", style: "cancel" },
-
-      ...(canCancel
-        ? [
-            {
-              text: "Cancel reservation",
-              style: "destructive" as const,
-              onPress: () => {
-                Alert.alert(
-                  "Cancel reservation?",
-                  "Are you sure you want to cancel this reservation?",
-                  [
-                    {
-                      text: "Keep it",
-                      style: "cancel",
-                    },
-                    {
-                      text: "Confirm cancellation",
-                      style: "destructive",
-                      onPress: () => {
-                        void confirmCancellation(reservation);
-                      },
-                    },
-                  ],
-                );
-              },
-            },
-          ]
-        : []),
-    ]);
+    setPickupDetailsReservation(reservation);
   };
 
   if (loading && reservations.length === 0) {
@@ -554,13 +526,6 @@ const filteredReservations = useMemo(() => {
 
             const hasReviewed =
               reviewedReservationIds.includes(reservation.id);
-
-            console.log("[REVIEW DEBUG]", {
-              reservationId: reservation.id,
-              reservationStatus: reservation.status,
-              reviewedReservationIds,
-              hasReviewed,
-            });
 
             return (
               <View key={reservation.id} style={styles.card}>
@@ -674,7 +639,7 @@ const filteredReservations = useMemo(() => {
                   </View>
                 </View>
 
-                {/* Pickup details - available for all four tabs */}
+                {/* Pickup details */}
                 <Pressable
                   style={[
                     styles.detailsButton,
@@ -707,7 +672,8 @@ const filteredReservations = useMemo(() => {
                       ★ Rate this food
                     </Text>
                   </Pressable>
-                ) : reservation.status === "PICKED_UP" && hasReviewed ? (
+                ) : reservation.status === "PICKED_UP" &&
+                  hasReviewed ? (
                   <View style={styles.reviewedBadge}>
                     <Text style={styles.reviewedBadgeText}>
                       ✓ Review submitted
@@ -718,6 +684,181 @@ const filteredReservations = useMemo(() => {
             );
           })
         )}
+
+        {/* Pickup details modal */}
+        <Modal
+          visible={pickupDetailsReservation !== null}
+          transparent
+          animationType="slide"
+          onRequestClose={() =>
+            setPickupDetailsReservation(null)
+          }
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.pickupModal}>
+              <ScrollView showsVerticalScrollIndicator={false}>
+                {pickupDetailsReservation
+                  ? (() => {
+                      const reservation = pickupDetailsReservation;
+                      const listing = reservation.listing;
+                      const business = listing.business;
+
+                      const address = [
+                        business.addressLine,
+                        business.city,
+                        business.district,
+                      ]
+                        .filter(Boolean)
+                        .join(", ");
+
+                      const {
+                        latitude,
+                        longitude,
+                        hasCoordinates,
+                      } = getBusinessCoordinates(business);
+
+                      const canCancel =
+                        reservation.status === "CONFIRMED" &&
+                        new Date(listing.pickupEnd).getTime() >
+                          Date.now();
+
+                      const canShowPickupMap =
+                        reservation.status === "CONFIRMED" &&
+                        new Date(listing.pickupEnd).getTime() >
+                          Date.now();
+
+                      const pickupCodeInvalid =
+                        reservation.status === "CANCELLED" ||
+                        reservation.status === "EXPIRED" ||
+                        reservation.status === "NO_SHOW";
+
+                      return (
+                        <>
+                          <Text style={styles.modalTitle}>
+                            Pickup details
+                          </Text>
+
+                          <Text style={styles.modalFoodTitle}>
+                            {listing.title}
+                          </Text>
+
+                          <Text style={styles.modalShopName}>
+                            {business.name}
+                          </Text>
+
+                          <View style={styles.pickupInfo}>
+                            <Text style={styles.pickupInfoText}>
+                              Pickup: {getPickupTime(reservation)}
+                            </Text>
+
+                            <Text style={styles.pickupInfoText}>
+                              Date: {formatDate(listing.pickupStart)}
+                            </Text>
+
+                            <Text style={styles.pickupInfoText}>
+                              Quantity: {reservation.quantity}{" "}
+                              {listing.unit}
+                            </Text>
+
+                            <Text style={styles.pickupInfoText}>
+                              Total: {formatPrice(reservation.totalPrice)}
+                            </Text>
+
+                            <Text style={styles.pickupCode}>
+                              Pickup code:{" "}
+                              {pickupCodeInvalid
+                                ? "Invalidated"
+                                : reservation.pickupCode}
+                            </Text>
+
+                            <Text style={styles.pickupInfoText}>
+                              Location: {address || "Not available"}
+                            </Text>
+
+                            {business.contactNo ? (
+                              <Text style={styles.pickupInfoText}>
+                                Contact: {business.contactNo}
+                              </Text>
+                            ) : null}
+
+                            {listing.pickupNote ? (
+                              <Text style={styles.pickupInfoText}>
+                                Note: {listing.pickupNote}
+                              </Text>
+                            ) : null}
+                          </View>
+
+                          <Text style={styles.mapHeading}>
+                            Pickup location
+                          </Text>
+
+                          {!hasCoordinates ? (
+                            <Text style={styles.locationUnavailable}>
+                              Map directions are unavailable because GPS
+                              coordinates have not been provided for this shop.
+                            </Text>
+                          ) : canShowPickupMap ? (
+                            <BusinessLocationMap
+                              reservationId={reservation.id}
+                              name={business.name}
+                              address={address}
+                              latitude={latitude}
+                              longitude={longitude}
+                              height={210}
+                            />
+                          ) : (
+                            <Text style={styles.locationUnavailable}>
+                              Driving directions are available while your
+                              reservation is confirmed and the pickup window is open.
+                            </Text>
+                          )}
+
+                          {canCancel ? (
+                            <Pressable
+                              style={styles.cancelReservationButton}
+                              onPress={() => {
+                                Alert.alert(
+                                  "Cancel reservation?",
+                                  "Are you sure you want to cancel this reservation?",
+                                  [
+                                    {
+                                      text: "Keep it",
+                                      style: "cancel",
+                                    },
+                                    {
+                                      text: "Confirm cancellation",
+                                      style: "destructive",
+                                      onPress: () => {
+                                        setPickupDetailsReservation(null);
+                                        void confirmCancellation(reservation);
+                                      },
+                                    },
+                                  ],
+                                );
+                              }}
+                            >
+                              <Text style={styles.cancelReservationText}>
+                                Cancel reservation
+                              </Text>
+                            </Pressable>
+                          ) : null}
+                        </>
+                      );
+                    })()
+                  : null}
+              </ScrollView>
+
+              <Pressable
+                style={styles.closeModalButton}
+                onPress={() =>
+                  setPickupDetailsReservation(null)
+                }
+              >
+                <Text style={styles.closeModalText}>Close</Text>
+              </Pressable>
+            </View>
+          </View>
+        </Modal>
 
         {/* Review modal */}
         <Modal
@@ -1055,6 +1196,54 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.5)",
     justifyContent: "center",
     paddingHorizontal: 20,
+  },
+  pickupModal: {
+    backgroundColor: COLORS.card,
+    borderRadius: 22,
+    padding: 18,
+    maxHeight: "90%",
+  },
+  pickupInfo: {
+    marginTop: 18,
+    gap: 10,
+  },
+  pickupInfoText: {
+    fontSize: 13,
+    color: COLORS.text,
+    lineHeight: 20,
+  },
+  pickupCode: {
+    fontSize: 17,
+    fontWeight: "800",
+    color: COLORS.primary,
+    marginVertical: 5,
+  },
+  mapHeading: {
+    fontSize: 16,
+    fontWeight: "800",
+    color: COLORS.text,
+    marginTop: 20,
+    marginBottom: 8,
+  },
+  locationUnavailable: {
+    color: COLORS.muted,
+    fontSize: 12,
+    padding: 14,
+    backgroundColor: COLORS.background,
+    borderRadius: 10,
+    marginTop: 8,
+  },
+  cancelReservationButton: {
+    backgroundColor: "#FCEAE8",
+    padding: 13,
+    borderRadius: 12,
+    alignItems: "center",
+    marginTop: 15,
+  },
+  cancelReservationText: {
+    color: COLORS.red,
+    fontWeight: "800",
+    fontSize: 13,
   },
   reviewModal: {
     backgroundColor: COLORS.card,

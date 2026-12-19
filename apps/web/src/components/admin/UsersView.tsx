@@ -85,7 +85,7 @@ export function UsersView() {
             </option>
           ))}
         </select>
-        <button type="submit" className="rounded-md bg-green-700 px-4 py-2 text-sm font-medium text-white">
+        <button type="submit" className="rounded-md bg-brand px-4 py-2 text-sm font-medium text-white">
           Search
         </button>
       </form>
@@ -126,7 +126,7 @@ export function UsersView() {
                       <button
                         disabled={busyId === u.id}
                         onClick={() => changeStatus(u, "ACTIVE")}
-                        className="rounded-md border border-green-700 px-3 py-1.5 text-green-700 disabled:opacity-50"
+                        className="rounded-md border border-brand px-3 py-1.5 text-brand-fg disabled:opacity-50"
                       >
                         Unblock
                       </button>

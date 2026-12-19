@@ -294,7 +294,12 @@ export default function DiscoverScreen() {
           />
 
           {search.length > 0 && (
-            <Pressable onPress={() => setSearch("")}>
+            <Pressable
+              onPress={() => setSearch("")}
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+              hitSlop={8}
+            >
               <Text style={styles.clearSearch}>×</Text>
             </Pressable>
           )}
@@ -434,6 +439,7 @@ export default function DiscoverScreen() {
           ) : (
             /* Food cards */
             <View style={styles.foodList}>
+
               {listings.map((listing) => {
                 const primaryImage =
                   listing.images?.find((image) => image.isPrimary) ??
